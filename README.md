@@ -50,7 +50,8 @@ python -m pipeline check           # 校验 web/data（任何 FAIL 退出码为 
 
 ## 部署
 
-线上地址：https://iamchina.mollylisa.com （Cloudflare Pages，连接本 GitHub 仓库，每次推送到 `main` 自动更新）。
+线上地址：https://iamchina.mollylisa.com
 
-Cloudflare Pages 设置：框架预设 None，构建命令留空，输出目录 `web`。缓存规则见 `web/_headers`。
-`data/`（原始下载，约 1 GB）不入库，可用 `python -m pipeline all` 重新生成。
+- 托管：GitHub Pages。`.github/workflows/pages.yml` 在每次推送到 `main` 时把 `web/` 发布出去。
+- 域名：Cloudflare DNS 中 `iamchina` 一条 CNAME 指向 `alexzhai008.github.io`；`web/CNAME` 与仓库 Pages 设置里的自定义域名一致。
+- `data/`（原始下载，约 1 GB）不入库，可用 `python -m pipeline all` 重新生成。
