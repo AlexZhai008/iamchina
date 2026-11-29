@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>IAMCHINA · 开放世界数据地图</title>
+  <meta name="description" content="以真实地理与统计数据绘制的开放世界游戏风格中国地图：地形、人口、GDP、机场、高铁、港口、高校与景区，每个数字都可追溯来源。">
+  <meta name="theme-color" content="#0a0b14">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ff4fa3'/%3E%3Cstop offset='1' stop-color='%23ff9a3d'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='%230a0b14'/%3E%3Cpath d='M32 10l6 14 15 1-11 10 4 15-14-8-14 8 4-15-11-10 15-1z' fill='url(%23g)'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
+  <link rel="stylesheet" href="css/hud.css">
+</head>
+<body>
+  <div id="map" role="application" aria-label="中国开放世界数据地图"></div>
+  <div id="vignette" aria-hidden="true"></div>
+
+  <!-- 左上：标志 + 当前视图 -->
+  <header id="brand">
+    <div class="logo" aria-label="IAMCHINA 开放世界数据地图">
+      <span class="logo-main">IAMCHINA</span>
+      <span class="logo-sub"><b>OPEN&nbsp;WORLD</b></span>
+    </div>
+  </header>
+
+  <!-- 顶部：搜索 + 菜单 -->
+  <div id="topbar">
+    <div class="search" role="search">
+      <svg class="search-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>
+      <input id="search-input" type="search" placeholder="搜索城市、省份、机场、高校、景区…" autocomplete="off" spellcheck="false"
+        role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-results" aria-label="搜索（快捷键 /）">
+      <kbd>/</kbd>
+      <ul id="search-results" role="listbox" hidden></ul>
+    </div>
+    <nav class="menu" aria-label="主菜单">
+      <button class="mbtn" id="btn-layers" aria-expanded="false" title="图层 (L)"><span class="k">L</span>图层</button>
+      <button class="mbtn" id="btn-rank" aria-expanded="false" title="排行榜 (R)"><span class="k">R</span>排行</button>
+      <button class="mbtn" id="btn-almanac" aria-expanded="false" title="数据来源 (D)"><span class="k">D</span>来源</button>
+    </nav>
+  </div>
+
+  <!-- 右侧：图层面板 -->
+  <aside id="layers-panel" class="panel side" hidden aria-label="图层与数据着色">
+    <div class="panel-h"><span>地图图层</span><button class="x" data-close="layers-panel" aria-label="关闭">✕</button></div>
+    <div class="panel-b">
+      <div class="sec-title">数据着色</div>
+      <div class="seg" id="choro-level" role="radiogroup" aria-label="着色层级">
+        <button data-level="province" aria-checked="true" role="radio">省级</button>
+        <button data-level="city" aria-checked="false" role="radio">地级市</button>
+      </div>
+      <div id="metric-list" class="metric-list" role="radiogroup" aria-label="着色指标"></div>
+      <div class="sec-title">图层</div>
+      <div id="layer-toggles" class="toggles"></div>
+    </div>
+  </aside>
+
+  <!-- 左侧：详情面板 -->
+  <aside id="detail" class="panel detail" hidden aria-live="polite" aria-label="详情"></aside>
+
+  <!-- 排行榜 -->
+  <aside id="rank-panel" class="panel side" hidden aria-label="排行榜">
+    <div class="panel-h"><span>排行榜</span><button class="x" data-close="rank-panel" aria-label="关闭">✕</button></div>
+    <div class="panel-b">
+      <div class="seg" id="rank-level" role="radiogroup" aria-label="排行层级">
+        <button data-level="province" aria-checked="true" role="radio">省级</button>
+        <button data-level="city" aria-checked="false" role="radio">地级市</button>
+        <button data-level="airport" aria-checked="false" role="radio">机场</button>
+        <button data-level="port" aria-checked="false" role="radio">港口</button>
+      </div>
+      <select id="rank-metric" aria-label="排行指标"></select>
+      <ol id="rank-list" class="rank-list"></ol>
+      <div id="rank-src" class="src-line"></div>
+    </div>
+  </aside>
+
+  <!-- 数据来源 -->
+  <div id="almanac" class="modal" hidden role="dialog" aria-modal="true" aria-label="数据来源">
+    <div class="modal-card panel">
+      <div class="panel-h"><span>数据来源 · ALMANAC</span><button class="x" data-close="almanac" aria-label="关闭">✕</button></div>
+      <div class="panel-b" id="almanac-body"></div>
+    </div>
+  </div>
+
+  <!-- 左下：雷达小地图 + 位置 -->
+  <div id="radar-wrap" aria-hidden="true">
+    <div id="radar"></div>
+    <div class="radar-ring"></div>
+    <div class="radar-n">N</div>
+  </div>
+  <div id="whereami" aria-live="polite"><div class="w1"></div><div class="w2"></div></div>
+
+  <!-- 右下：图例 -->
+  <div id="legend" class="panel legend" hidden></div>
+
+  <!-- 缩放控制 -->
+  <div id="zoomctl">
+    <button id="z-in" aria-label="放大">+</button>
+    <button id="z-out" aria-label="缩小">−</button>
+    <button id="z-home" aria-label="全国视图" title="全国视图 (H)">⌂</button>
+  </div>
+
+  <div id="keyhints" aria-hidden="true">
+    <span><kbd>滚轮</kbd>缩放</span><span><kbd>拖动</kbd>移动</span><span><kbd>点击</kbd>详情</span><span><kbd>/</kbd>搜索</span><span><kbd>L</kbd>图层</span><span><kbd>R</kbd>排行</span><span><kbd>H</kbd>全国</span><span><kbd>Esc</kbd>返回</span>
+  </div>
+  <div id="tooltip" class="tooltip" hidden></div>
+  <div id="toast" class="toast" hidden></div>
+
+  <footer id="disclaimer">
+    本图为数据可视化示意图，非标准地图，不作为国界与行政区划权属依据 · 标准地图见
+    <a href="http://bzdt.ch.mnr.gov.cn/" target="_blank" rel="noopener">自然资源部标准地图服务</a>
+    · 边界 DataV.GeoAtlas · 地形 Mapzen/Tilezen Terrain Tiles · © OpenStreetMap 贡献者 · Natural Earth · <a href="#" id="link-almanac">全部来源</a>
+  </footer>
+
+  <div id="loading"><div class="ld-logo">IAMCHINA</div><div class="ld-bar"><i></i></div><div class="ld-txt">正在载入世界…</div></div>
+
+  <script src="vendor/maplibre/maplibre-gl.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

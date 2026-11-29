@@ -1,0 +1,11 @@
+# 原始下载与中间数据（约 1 GB，可由 python -m pipeline all 重新生成）
+/data/
+# 原项目参考副本（他人代码与数据，仅本地研究用）
+/reference/
+# 本地截图与测试依赖
+docs/shots/
+tools/node_modules/
+# 本地设置
+.claude/settings.local.json
+__pycache__/
+*.pyc
