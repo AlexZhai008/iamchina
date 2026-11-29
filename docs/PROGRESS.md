@@ -68,3 +68,4 @@
 - 公路悬停不再高亮（仅显示名称提示）；点击选中仍高亮；铁路悬停照常提亮。tools/test.mjs 32/32。
 - 选中公路/铁路后点击空白处（非线路、非地点图标）= 取消选中并关闭详情，不再顺带选中所在省份。新增测试，33/33。
 - 标志改为“IAMCHINA” + “OPEN WORLD”（去掉“神州”和“CHINA”），页面标题与载入画面同步。
+- 发布：私有 GitHub 仓库 https://github.com/AlexZhai008/iamchina（main）。.gitignore 排除 /data、/reference、docs/shots、tools/node_modules；web/_headers 设缓存；提交作者用 GitHub no-reply 邮箱。Cloudflare Pages（连 GitHub，输出目录 web）+ 自定义域名 iamchina.mollylisa.com 由用户在后台完成。
