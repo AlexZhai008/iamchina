@@ -73,3 +73,4 @@
   改为分阶段启动：首屏只等国界 + 轻量省界（新增 provinces-lite.geojson，zz_web_lite.py，≈2 km coverage_simplify）+ 地形配置就显示地图；
   城市、统计、地点等第二阶段在首屏出现后再下载（菜单/搜索在此期间半透明不可用，顶部提示“正在载入…”）；高速/铁路大文件最后加载；完整省界随后替换轻量版。
   模拟 450 KB/s（无压缩）：首屏 74 s → 13 s，完全可用 93 s → 40 s。tools/slow.mjs 可复测。
+- HTTPS：首次证书申请卡住，删除并重新添加自定义域名后签发成功（approved），已开启强制 HTTPS；http 301 跳转到 https。

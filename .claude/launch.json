@@ -1,6 +1,31 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "chinamap", "runtimeExecutable": "python", "runtimeArgs": ["-m", "pipeline", "serve", "--port", "8766"], "port": 8766 }
+    {
+      "name": "chinamap",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "pipeline",
+        "serve",
+        "--port",
+        "8766"
+      ],
+      "port": 8766
+    },
+    {
+      "name": "chinaciv-compare",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8770",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "C:/Users/HUAWEI/AppData/Local/Temp/claude/2e32906067276abc/33e05baa-6a28-4b15-8b63-a698706b2f88/scratchpad"
+      ],
+      "port": 8770
+    }
   ]
 }

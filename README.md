@@ -50,7 +50,7 @@ python -m pipeline check           # 校验 web/data（任何 FAIL 退出码为 
 
 ## 部署
 
-线上地址：https://iamchina.mollylisa.com
+线上地址：https://iamchina.mollylisa.com （GitHub Pages，Let's Encrypt 证书，已强制 HTTPS）
 
 - 托管：GitHub Pages。`.github/workflows/pages.yml` 在每次推送到 `main` 时把 `web/` 发布出去。
 - 域名：Cloudflare DNS 中 `iamchina` 一条 CNAME 指向 `alexzhai008.github.io`；`web/CNAME` 与仓库 Pages 设置里的自定义域名一致。
