@@ -69,3 +69,7 @@
 - 选中公路/铁路后点击空白处（非线路、非地点图标）= 取消选中并关闭详情，不再顺带选中所在省份。新增测试，33/33。
 - 标志改为“IAMCHINA” + “OPEN WORLD”（去掉“神州”和“CHINA”），页面标题与载入画面同步。
 - 发布：私有 GitHub 仓库 https://github.com/AlexZhai008/iamchina（main）。.gitignore 排除 /data、/reference、docs/shots、tools/node_modules；web/_headers 设缓存；提交作者用 GitHub no-reply 邮箱。Cloudflare Pages（连 GitHub，输出目录 web）+ 自定义域名 iamchina.mollylisa.com 由用户在后台完成。
+- 线上“一直显示正在载入”：文件都在，原因是从国内访问 GitHub Pages 很慢（实测约 100–150 KB/s），而载入画面要等全部约 15 MB（gzip 后约 5 MB）数据。
+  改为分阶段启动：首屏只等国界 + 轻量省界（新增 provinces-lite.geojson，zz_web_lite.py，≈2 km coverage_simplify）+ 地形配置就显示地图；
+  城市、统计、地点等第二阶段在首屏出现后再下载（菜单/搜索在此期间半透明不可用，顶部提示“正在载入…”）；高速/铁路大文件最后加载；完整省界随后替换轻量版。
+  模拟 450 KB/s（无压缩）：首屏 74 s → 13 s，完全可用 93 s → 40 s。tools/slow.mjs 可复测。

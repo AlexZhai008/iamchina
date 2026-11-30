@@ -14,7 +14,7 @@ const exe = process.env.CHROME || path.join(os.homedir(), "AppData/Local/Google/
 
 const browser = await puppeteer.launch({
   executablePath: exe, headless: "new",
-  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--no-first-run", "--hide-scrollbars"],
+  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--no-first-run", "--hide-scrollbars", ...(process.env.CHROME_ARGS ? process.env.CHROME_ARGS.split("|") : [])],
 });
 const page = await browser.newPage();
 const mobile = +w < 720;

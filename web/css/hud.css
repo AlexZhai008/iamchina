@@ -217,6 +217,9 @@ body.side-open #zoomctl { right: 372px; }
 @keyframes ld { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
 .ld-txt { font-size: 13px; letter-spacing: 3px; color: var(--dim); }
 
+/* 启动第二阶段：数据未就绪前菜单与搜索暂不可用 */
+body.booting #topbar { opacity: .55; pointer-events: none; }
+
 /* ---------- 按键提示 ---------- */
 #keyhints { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(24px + var(--safe-b)); z-index: 4; display: flex; gap: 14px; pointer-events: none;
   font-size: 12px; color: rgba(255,255,255,.85); text-shadow: 0 1px 3px #000; white-space: nowrap; }

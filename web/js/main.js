@@ -19,20 +19,87 @@ const shortName = (n) => SHORT[n] || n.replace(/(省|市|自治区|特别行政�
 
 async function boot() {
   const setLoad = (t) => (document.querySelector(".ld-txt").textContent = t);
-  setLoad("正在载入地形与边界…");
-  const [terrain, country, provinces, cities, provLine, nanhai, neighbors, rivers, lakes, oceanLabels, countryLine] = await Promise.all([
-    load("terrain/terrain.json"),
-    load("geo/country.geojson", EMPTY_FC), load("geo/provinces.geojson", EMPTY_FC), load("geo/cities.geojson", EMPTY_FC),
-    load("geo/provinces-line.geojson", null), load("geo/nanhai.geojson", EMPTY_FC), load("geo/neighbors.geojson", EMPTY_FC),
-    load("geo/rivers.geojson", EMPTY_FC), load("geo/lakes.geojson", EMPTY_FC), load("geo/ocean_labels.geojson", EMPTY_FC),
-    load("geo/country-line.geojson", null),
-  ]);
-  setLoad("正在载入统计与兴趣点…");
-  const [metrics, pstats, cstats, sources, airports, stations, ports, universities, scenic] = await Promise.all([
+  document.body.classList.add("booting");
+
+  // 第二阶段数据：等首屏地图出来后再下载，避免与首屏文件抢带宽
+  const loadLater = () => Promise.all([
+    load("geo/provinces.geojson", null), load("geo/provinces-line.geojson", null),
+    load("geo/cities.geojson", EMPTY_FC), load("geo/rivers.geojson", EMPTY_FC), load("geo/lakes.geojson", EMPTY_FC),
     load("stats/metrics.json", []), load("stats/provinces.json", { items: {} }), load("stats/cities.json", { items: {} }), load("sources.json", []),
     load("poi/airports.geojson", EMPTY_FC), load("poi/hsr_stations.geojson", EMPTY_FC), load("poi/ports.geojson", EMPTY_FC),
     load("poi/universities.geojson", EMPTY_FC), load("poi/scenic.geojson", EMPTY_FC),
   ]);
+
+  // 第一阶段：只等国界、省界和地形配置，尽快显示地图
+  setLoad("正在载入地形与边界…");
+  // 首屏用轻量省界（≈2 km 简化），完整省界随第二阶段替换
+  let [terrain, country, provinces, nanhai, neighbors, oceanLabels, countryLine] = await Promise.all([
+    load("terrain/terrain.json"),
+    load("geo/country.geojson", EMPTY_FC), load("geo/provinces-lite.geojson", null).then((x) => x || load("geo/provinces.geojson", EMPTY_FC)),
+    load("geo/nanhai.geojson", EMPTY_FC), load("geo/neighbors.geojson", EMPTY_FC),
+    load("geo/ocean_labels.geojson", EMPTY_FC), load("geo/country-line.geojson", null),
+  ]);
+  for (const f of provinces.features) { const p = f.properties; p.adcode = +p.adcode; p.short = p.short || shortName(p.name); }
+  const anchor = (p, f) => p.centroid || p.center || f?.geometry?.coordinates;
+  const provLabels = { type: "FeatureCollection", features: provinces.features.filter((f) => anchor(f.properties)).map((f) => ({
+    type: "Feature", geometry: { type: "Point", coordinates: labelPoint(f) }, properties: { name: f.properties.name, short: f.properties.short, adcode: f.properties.adcode, sort: -(f.properties.area_rank || 0) },
+  })) };
+
+  const data = {
+    terrain, country, countryLine, provinces, cities: EMPTY_FC, nanhai, neighbors, rivers: EMPTY_FC, lakes: EMPTY_FC, oceanLabels, provLabels, cityLabels: EMPTY_FC,
+    provLine: provinces,
+    motorways: EMPTY_FC, mwShared: EMPTY_FC, hsr: EMPTY_FC,   // 大文件最后加载（见下）
+    airports: EMPTY_FC, stations: EMPTY_FC, ports: EMPTY_FC, universities: EMPTY_FC, scenic: EMPTY_FC,
+  };
+
+  // ---------- 地图 ----------
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const start = parseView(hash.get("v")) || HOME;
+  const map = new maplibregl.Map({
+    container: "map", style: buildStyle(data), ...(parseView(hash.get("v")) ? { center: start.center, zoom: start.zoom } : { bounds: CHINA_BOUNDS, fitBoundsOptions: { padding: homePadding() } }), minZoom: 2.4, maxZoom: 14,
+    maxBounds: MAX_BOUNDS, attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false,
+    localIdeographFontFamily: "'Microsoft YaHei UI','Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Source Han Sans SC',sans-serif",
+    fadeDuration: 180, renderWorldCopies: false, hash: false,
+  });
+  map.touchZoomRotate.disableRotation();
+  window.__map = map;
+  window.__errs = [];
+  window.addEventListener("error", (e) => window.__errs.push(String(e.message)));
+  map.on("error", (e) => console.error("[map-error]", e.error?.message || e));
+  map.on("styleimagemissing", (e) => { if (e.id.startsWith("blip-")) addBlipImages(map); });
+
+  // 样式就绪且省界画出来就撤掉载入画面；高速、铁路等大文件在后台继续加载（不等 map 的 load 事件）
+  await new Promise((res) => map.once("style.load", res));
+  addBlipImages(map);
+  await new Promise((res) => {
+    const done = () => { map.off("sourcedata", check); res(); };
+    const check = () => { if (map.isSourceLoaded("provinces") && map.isSourceLoaded("country")) done(); };
+    map.on("sourcedata", check); check(); setTimeout(done, 6000);
+  });
+  document.getElementById("loading").classList.add("done");
+  setTimeout(() => document.getElementById("loading").remove(), 800);
+  const toast = document.getElementById("toast");
+  toast.innerHTML = "正在载入城市、交通与地点数据…"; toast.hidden = false;
+
+  // ---------- 雷达 ----------
+  const radar = new maplibregl.Map({
+    container: "radar", style: buildRadarStyle(data), center: start.center, zoom: Math.max(1.5, start.zoom - 2.2),
+    interactive: false, attributionControl: false, renderWorldCopies: false, fadeDuration: 0,
+    localIdeographFontFamily: "'Microsoft YaHei',sans-serif",
+  });
+  radar.on("styleimagemissing", (e) => { if (e.id.startsWith("blip-")) addBlipImages(radar); });
+  const syncRadar = () => radar.jumpTo({ center: map.getCenter(), zoom: Math.max(1.4, map.getZoom() - 2.4) });
+  map.on("move", syncRadar);
+  syncRadar();
+  window.__radar = radar;
+  radar.on("error", (e) => console.error("[radar-error]", e.error?.message || e));
+
+  // ---------- 第二阶段 ----------
+  const [provFull, provLine, cities, rivers, lakes, metrics, pstats, cstats, sources, airports, stations, ports, universities, scenic] = await loadLater();
+  if (provFull) {
+    for (const f of provFull.features) { const p = f.properties; p.adcode = +p.adcode; p.short = p.short || shortName(p.name); }
+    provinces = provFull;
+  }
 
   // 指标按分组聚合（保持各组首次出现的顺序）
   const GORDER = ["人口", "人口流动", "经济", "产业", "收入与消费", "财政", "社会", "综合"];
@@ -41,20 +108,12 @@ async function boot() {
   metrics.sort((a, b) => gi(a.group) - gi(b.group) || a._i - b._i);
 
   // ---------- 索引 ----------
-  const byAd = new Map(); // adcode -> {kind, f, props}
-  for (const f of provinces.features) {
-    const p = f.properties; p.adcode = +p.adcode; p.short = p.short || shortName(p.name);
-    byAd.set(p.adcode, { kind: "province", f });
-  }
+  const byAd = new Map(); // adcode -> {kind, f}
+  for (const f of provinces.features) byAd.set(f.properties.adcode, { kind: "province", f });
   for (const f of cities.features) {
     const p = f.properties; p.adcode = +p.adcode;
     if (!byAd.has(p.adcode)) byAd.set(p.adcode, { kind: "city", f });
   }
-  const anchor = (p, f) => p.centroid || p.center || f?.geometry?.coordinates;
-
-  const provLabels = { type: "FeatureCollection", features: provinces.features.filter((f) => anchor(f.properties)).map((f) => ({
-    type: "Feature", geometry: { type: "Point", coordinates: labelPoint(f) }, properties: { name: f.properties.name, short: f.properties.short, adcode: f.properties.adcode, sort: -(f.properties.area_rank || 0) },
-  })) };
 
   // 城市标签：按人口排序决定显示层级
   const popOf = (ad) => cstats.items?.[ad]?.m?.pop?.v ?? null;
@@ -79,53 +138,20 @@ async function boot() {
   rankBy(airports, "pax");
   rankBy(ports, "throughput");
 
-  const data = {
-    terrain, country, countryLine, provinces, cities, nanhai, neighbors, rivers, lakes, oceanLabels, provLabels, cityLabels,
-    provLine: provLine || provinces,
-    motorways: "data/poi/motorways.geojson", mwShared: "data/poi/motorways_shared.geojson", hsr: "data/poi/hsr_lines.geojson",
-    airports, stations, ports, universities, scenic,
-  };
-  const ctx = { data, metrics, stats: { province: pstats, city: cstats }, sources, byAd, HOME, CHINA_BOUNDS, homePadding };
+  Object.assign(data, { provinces, provLine: provLine || provinces, cities, rivers, lakes, cityLabels, airports, stations, ports, universities, scenic });
+  for (const m of [map, radar]) {
+    const put = () => { for (const k of ["provinces", "provLine", "cities", "rivers", "lakes", "cityLabels", "airports", "stations", "ports", "universities", "scenic"]) m.getSource(k)?.setData(data[k]); };
+    m.isStyleLoaded() ? put() : m.once("style.load", put);
+  }
 
-  // ---------- 地图 ----------
-  const hash = new URLSearchParams(location.hash.slice(1));
-  const start = parseView(hash.get("v")) || HOME;
-  const map = new maplibregl.Map({
-    container: "map", style: buildStyle(data), ...(parseView(hash.get("v")) ? { center: start.center, zoom: start.zoom } : { bounds: CHINA_BOUNDS, fitBoundsOptions: { padding: homePadding() } }), minZoom: 2.4, maxZoom: 14,
-    maxBounds: MAX_BOUNDS, attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false,
-    localIdeographFontFamily: "'Microsoft YaHei UI','Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Source Han Sans SC',sans-serif",
-    fadeDuration: 180, renderWorldCopies: false, hash: false,
-  });
-  map.touchZoomRotate.disableRotation();
-  window.__map = map;
-  window.__errs = [];
-  window.addEventListener("error", (e) => window.__errs.push(String(e.message)));
-  ctx.map = map;
-  map.on("error", (e) => console.error("[map-error]", e.error?.message || e));
-  map.on("styleimagemissing", (e) => { if (e.id.startsWith("blip-")) addBlipImages(map); });
-  map.on("error", (e) => { if (!String(e.error?.message || "").includes("404")) console.warn("[map]", e.error?.message || e); });
-
-  await new Promise((res) => map.once("load", res));
-  addBlipImages(map);
-
-  // ---------- 雷达 ----------
-  const radar = new maplibregl.Map({
-    container: "radar", style: buildRadarStyle(data), center: start.center, zoom: Math.max(1.5, start.zoom - 2.2),
-    interactive: false, attributionControl: false, renderWorldCopies: false, fadeDuration: 0,
-    localIdeographFontFamily: "'Microsoft YaHei',sans-serif",
-  });
-  radar.on("styleimagemissing", (e) => { if (e.id.startsWith("blip-")) addBlipImages(radar); });
-  const syncRadar = () => radar.jumpTo({ center: map.getCenter(), zoom: Math.max(1.4, map.getZoom() - 2.4) });
-  map.on("move", syncRadar);
-  syncRadar();
-  ctx.radar = radar;
-  window.__radar = radar;
-  radar.on("error", (e) => console.error("[radar-error]", e.error?.message || e));
-
+  const ctx = { data, metrics, stats: { province: pstats, city: cstats }, sources, byAd, HOME, CHINA_BOUNDS, homePadding, map, radar };
   createUI(ctx, hash);
+  document.body.classList.remove("booting");
+  toast.hidden = true;
 
-  document.getElementById("loading").classList.add("done");
-  setTimeout(() => document.getElementById("loading").remove(), 800);
+  // 最后：高速公路与铁路（压缩后约 3 MB），由地图后台线程下载解析
+  const urls = { motorways: "data/poi/motorways.geojson", hsr: "data/poi/hsr_lines.geojson", mwShared: "data/poi/motorways_shared.geojson" };
+  for (const [k, u] of Object.entries(urls)) for (const m of [map, radar]) m.getSource(k)?.setData(u);
 }
 
 // 城市标签：去掉“市”后缀，更接近游戏地图的简洁风格
